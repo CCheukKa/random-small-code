@@ -1,15 +1,5 @@
-import { bin, install, Tunnel } from "cloudflared";
-
-await install(bin, {});
-
-const tunnel = Tunnel.quick("http://localhost:3000");
-const url = await new Promise<string>((resolve) => {
-    tunnel.once("url", resolve);
-});
-
-console.log(url);
-const hostname = new URL(url).hostname;
-console.log(hostname);
+import cloudflared from "cloudflared";
+import { log, styleURL } from "./logger";
 
 async function queryDoh(host: string): Promise<string[]> {
     const res = await fetch(
@@ -54,9 +44,17 @@ async function waitUntilLive(targetUrl: string, timeoutMs = 60_000): Promise<str
     return null;
 }
 
-const ip = await waitUntilLive(url);
-if (!ip) {
-    throw new Error(`Tunnel never became resolvable/live within timeout: ${url}`);
-}
+export async function getTunnelUrl(port: number): Promise<string> {
+    await cloudflared.install(cloudflared.bin, {});
 
-console.log(ip);
+    log(`Starting cloudflared tunnel for ${styleURL(`http://localhost:${port}`)}...`);
+    const tunnel = cloudflared.Tunnel.quick(`http://localhost:${port}`);
+    const url = await new Promise<string>((resolve) => {
+        tunnel.once("url", resolve);
+    });
+
+    log(`Tunnel established at ${styleURL(url)}, waiting for it to become reachable...`);
+    await waitUntilLive(url);
+    log(`Tunnel is now reachable at ${styleURL(url)}`);
+    return url;
+}
